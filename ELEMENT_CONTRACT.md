@@ -1,9 +1,44 @@
 # RasaOS Element Contract
 
-**Contract Version:** 1.3.0
-**Effective:** 2026-05-24
-**Canon Version:** 1.3.0 (IN PROGRESS — see canon CHANGELOG)
+**Contract Version:** 1.5.0
+**Effective:** 2026-12-11
+**Canon Version:** 1.4.0 (IN PROGRESS — see canon CHANGELOG)
 **Status:** Authoritative for every Element repo
+
+## What changed in v1.5.0
+
+- **`plugin` is the 9th Element kind.** A plugin adds to what the agentic
+  loop can do: skills, a CLI on PATH, hooks, MCP servers. A `module` adds
+  to what a brain knows. A plugin installs beside **any** brain kind
+  (`domain`, `core`, `orchestrator`, `tenant`), is pinned through
+  `requires.elements[]` and the lock with `role: plugin`, and ships
+  executable code. See §2, §3, §13 and §14.
+- **Trust and review rules for an Element that ships executables** (§13).
+- **`pack.json` beside `rasa.json`** (§14): CLI verbs with output versions,
+  per-skill host requirements, build targets `claude-code` / `kernel` /
+  `agents-md` / `mcp`.
+- The first plugin is `rasa.plugin.orchestration` (repo
+  `RasaOS/plugin-orchestration`); `rasa.domain.code` stays without it.
+  Tenant ADR `2026-12-11-plugin-element-kind`; galt ADR 0086.
+- **Version note:** no 1.4.0 contract was ever published to this repo
+  (canon 1.4.0 is still in progress, v1.3.0 is the last tag). 1.5.0 follows
+  the number the dispatch named; the 1.3.0 → 1.5.0 gap is intentional and
+  carries no unpublished 1.4.0 content.
+
+**Follow-ups owed (not part of this document change):**
+
+1. `rasa.schema.v1.json`: add `plugin` to the `kind` enum and to the name
+   pattern (that pattern today also omits `orchestrator`, which is a
+   separate pre-existing drift), and add an optional `pack.json` schema.
+2. Validators: `schema/bin/validate` and every `bin/check-manifest` accept
+   the kind, and check §13/§14 rules (pack.json present, permissions
+   declared, no `content/`-only assumptions).
+3. `/sync` and `/promote` (`rasa.tenant.core`): treat a plugin's
+   executables as install-with-approval (§13), never auto-pull them.
+4. Repo and README: tag `v1.5.0`, update the README version table.
+
+Backwards-compatible: Elements declaring `contract_version` 1.0.0–1.3.0
+remain valid. Only `plugin`-kind Elements must declare `"1.5.0"`.
 
 ## What changed in v1.3.0
 
@@ -112,9 +147,9 @@ number, not relaxed rules.
 
 ---
 
-## §2 — The eight valid kinds
+## §2 — The nine valid kinds
 
-Canon Spec §6 (v1.3+). The `kind` field in every `rasa.json` is
+Canon Spec §6 (v1.5+). The `kind` field in every `rasa.json` is
 exactly one of:
 
 | Kind | Tier | Distribution | What it is |
@@ -127,9 +162,10 @@ exactly one of:
 | `frontend` | L4 | Image | Vertical-specific UI surfaces (`rasa.frontend.legalos`, etc.). |
 | `recipe` | L4 | Folder | **(v1.1+)** A composition declaration naming a kernel + frontend + Element list + theme. Resolved by the Gateway at install time to produce a Vertical. Same pull/trust/dependency pipeline as any other Element. The composition JSON lives in the Recipe Element's `content/`. Examples: `recipe-legalos`, `recipe-healthos`. |
 | `tenant` | L4 | Folder | **(v1.3+)** A deployment-level Element. Holds the user's working data; declares which other Elements get pulled into the deployment via `requires.elements[]`. Mounts at `/rasa/app/` per Two-Repo Fusion (doc 05 SA-004). Customer-owned data; canon ships the kind, not the content. Typically has no `content/` or `seed/` — pure deployment surface. Examples: `rasa.tenant.rasaos` (the canon-author workspace tenant), `com.anders-law.tenant.firm` (a law firm's LegalOS tenant). |
+| `plugin` | L1 | Folder | **(v1.5+)** Adds to what the agentic loop can do: skills, a CLI on PATH, hooks, MCP servers. Where a `module` adds to what a brain knows, a plugin adds capability. Installs beside **any** brain kind (`domain`, `core`, `orchestrator`, `tenant`); pinned through `requires.elements[]` and the lock with `role: plugin`; **ships executable code**, so §13 applies. Carries a `pack.json` (§14). Example: `rasa.plugin.orchestration`. |
 
-There is no `skill`, no `vertical`, no `kit`, no `plugin`, no
-`project-repo` kind. The eight above are the entire set.
+There is no `skill`, no `vertical`, no `kit`, no `project-repo` kind.
+The nine above are the entire set.
 
 ---
 
@@ -139,14 +175,14 @@ Canon Brand Kit §3. Every Element has three name forms:
 
 | Form | Pattern | Example | Used in |
 |---|---|---|---|
-| **Dotted logical** | `rasa.<kind>.<name>` (first-party) OR `<publisher>.<kind>.<name>` for `tenant` kind (customer-owned, v1.3+) | `rasa.domain.code`, `com.anders-law.tenant.firm` | `rasa.json#name`, all config refs |
-| **Repo / folder** | `<kind>-<name>` (no `rasa-` prefix for first-party) | `domain-code`, `rasa-tenant` (the canon-author workspace tenant, exception to the no-prefix rule since "tenant" alone is ambiguous) | GitHub repo, local folder |
-| **Display** | "RasaOS \<Kind\> · \<Name\>" | "RasaOS Domain · Code", "RasaOS Tenant · Workspace" | Human-facing text, READMEs, marketing |
+| **Dotted logical** | `rasa.<kind>.<name>` (first-party; plugins: `rasa.plugin.<name>`) OR `<publisher>.<kind>.<name>` for `tenant` kind (customer-owned, v1.3+) | `rasa.domain.code`, `com.anders-law.tenant.firm` | `rasa.json#name`, all config refs |
+| **Repo / folder** | `<kind>-<name>` (no `rasa-` prefix for first-party) | `domain-code`, `plugin-orchestration`, `rasa-tenant` (the canon-author workspace tenant, exception to the no-prefix rule since "tenant" alone is ambiguous) | GitHub repo, local folder |
+| **Display** | "RasaOS \<Kind\> · \<Name\>" | "RasaOS Domain · Code", "RasaOS Tenant · Workspace", "RasaOS Plugin · Orchestration" | Human-facing text, READMEs, marketing |
 
-The dotted logical name MUST match the regex (v1.3+):
+The dotted logical name MUST match the regex (v1.5+):
 
 ```
-^rasa\.(domain|orchestrator|module|core|kernel|frontend|recipe|tenant)\..+$
+^rasa\.(domain|orchestrator|module|core|kernel|frontend|recipe|tenant|plugin)\..+$
 ```
 
 …OR be exactly `rasa.core` / `rasa.kernel` (the two singletons).
@@ -174,10 +210,11 @@ tenant `rasa.tenant.rasaos`).
 | `CLAUDE.md` | **Yes** (workspace convention) | Per-Element contract for Claude sessions opened in this folder. |
 | `CHANGELOG.md` | **Yes** (workspace convention) | Reverse-chronological version history. |
 | `.gitignore` | **Yes** | At minimum: `.DS_Store`, `._*`, editor cruft. |
-| `content/` | **Conditional** | Required for `domain`, `orchestrator`, `module`, `core`. Optional for `kernel`, `frontend` (which ship as images). |
+| `content/` | **Conditional** | Required for `domain`, `orchestrator`, `module`, `core`. For `plugin`, holds the skills/hooks; the CLI source lives where `pack.json` points. Optional for `kernel`, `frontend` (which ship as images). |
 | `seed/` | Optional | One-time templates that get copied into install targets. |
 | `bin/init` | Optional | Install script. Required if the Element installs into consumer projects. |
 | `bin/check-manifest` | Optional but recommended | Validates `rasa.json` against the schema. |
+| `pack.json` | **Required for `plugin`** | The plugin's pack manifest (§14). Beside `rasa.json`. |
 
 ---
 
@@ -191,7 +228,7 @@ Canon Spec §6. Every Element's `rasa.json` MUST include:
 | `contract_version` | string | **Which version of this Element Contract** the Element conforms to (e.g. `"1.0.0"`). Distinct from `version` below — see §5a. |
 | `name` | string | Dotted logical form. Matches the regex in §3. |
 | `version` | string | The Element's **own** project semver (`MAJOR.MINOR.PATCH`). Distinct from `contract_version`. |
-| `kind` | enum | One of the six in §2. |
+| `kind` | enum | One of the nine in §2. |
 
 Minimum viable `rasa.json`:
 
@@ -340,7 +377,7 @@ Before pushing any Element change, the author MUST verify:
 
 1. `rasa.json` is valid JSON (`python3 -c "import json; json.load(open('rasa.json'))"`).
 2. `rasa.json#name` matches the regex in §3.
-3. `rasa.json#kind` is one of the six in §2.
+3. `rasa.json#kind` is one of the nine in §2.
 4. `rasa.json#version` matches `VERSION` file contents.
 5. No forbidden vocabulary in any file (grep against the §8 table).
 6. `bin/check-manifest` exits 0 (if the Element ships one).
@@ -444,6 +481,67 @@ When creating a new Element from scratch:
 12. `git init -b main`, initial commit, `gh repo create RasaOS/<repo-name> --private`, push.
 13. Update workspace `CLAUDE.md` table to add the new sibling.
 14. Update workspace `CHANGELOG.md`.
+
+---
+
+## §13 — Trust and review for an Element that ships executables
+
+A `plugin` (and any other Element that ships a CLI, a hook or an MCP
+server) runs code on the user's machine, which prose-and-skill Elements
+do not. So:
+
+1. **Declare it.** `rasa.json#permissions` MUST list every capability the
+   executables need (`shell:exec`, `fs:write`, `network:fetch`,
+   `hooks:install`, …). A plugin that installs a hook MUST declare
+   `hooks:install`; one that puts a binary on PATH MUST declare
+   `shell:exec`. Undeclared use is a contract violation.
+2. **Install with approval.** `pull`/`/sync` never installs or updates a
+   plugin's executables silently. The host shows the permission list and
+   the pinned SHA, and a person (or a policy that names the plugin and
+   version range) approves. Content-only Elements keep their current flow.
+3. **Pin by SHA.** `rasa.lock.json` records the exact commit; a range in
+   `pack.json` (§14) selects compatible versions, but what runs is the
+   pinned commit. No floating `main`.
+4. **Review.** A change to an executable path (CLI source, hook, MCP
+   server) needs a reviewed PR on the plugin's repo before a release is
+   tagged. A new permission is a **minor** bump at least (§10); a changed
+   CLI output version (§14) is a **major** bump of the plugin.
+5. **No self-modification.** A plugin MUST NOT edit or replace files of the
+   brain it installs beside. It only adds, namespaced (skills carry the
+   plugin's prefix).
+6. **Honest absence.** If the host lacks something a skill needs, the
+   skill is left out for that host and listed as left out. It is never
+   half-loaded (§14 `requires`).
+
+---
+
+## §14 — `pack.json` (plugins)
+
+`pack.json` sits beside `rasa.json` and describes what the plugin offers
+a host. It is required for `plugin`, ignored by other kinds.
+
+| Field | Type | Notes |
+|---|---|---|
+| `pack_version` | string | Version of the `pack.json` format (starts `"1"`). |
+| `cli.name` | string | Binary name put on PATH (e.g. `rasa`). |
+| `cli.verbs[]` | array | One entry per verb: `name`, `scope` (`local` or `fleet`), `output_version` (integer, bumped on any breaking change to its JSON output). |
+| `skills[]` | array | One entry per skill: `name`, `path`, `requires` (host needs: tools such as `subagents`, `workflows`, `shell`; capabilities such as `bus`, `task-ledger`; each optional or required). |
+| `hooks[]` | array | Hook file, event, and the permission that covers it. |
+| `host_range` | string | Semver range of host versions the pack supports. |
+| `build.targets[]` | array of enum | Subset of `claude-code`, `kernel`, `agents-md`, `mcp`. |
+
+Build targets:
+
+| Target | Output |
+|---|---|
+| `claude-code` | The Claude Code plugin layout (skills, hooks, `.claude-plugin` metadata). |
+| `kernel` | A galt-kernel brain folder. |
+| `agents-md` | Skills plus an `AGENTS.md` for other agent loops. |
+| `mcp` | An MCP server, for loops with no shell. |
+
+A skill whose `requires` the target host cannot meet is omitted from that
+target's output and listed as omitted. Hosts pin a plugin version and
+gate pin bumps on the plugin's conformance checks run against that host.
 
 ---
 
