@@ -618,7 +618,7 @@ connection in `pack.json#connections[]`:
 | `provides` | array | `{capability, version, operations[]}` entries: which capability (§15) at which schema version, and the subset of operations implemented. A provider MUST implement every operation it lists exactly to the schema. |
 | `type` | enum | `local` (an adapter process on one machine), `mcp` (an MCP server), `rest` (SA-031 `connection.json` operations). |
 | `placement` | object | Where the provider can run: `os` (e.g. `darwin`), and `data_on_node: true` when the data lives on one specific machine the owner names at setup. Absent means any node. |
-| `config` | object | `fields[]`: `{name, label, required, secret}`. A field with `secret: true` holds a vault secret **name**, never a value. |
+| `config` | object | `fields[]`: `{name, label, required, secret}`. A field with `secret: true` holds a vault secret **name**, never a value. A `local` adapter receives a field only through an `env_bindings` `{{config:FIELD}}` ref (§16). |
 | `setup` | array | Ordered checks and prompts run by `rasa conn setup`: OS permission checks, secret entry via the vault CLI (no echo), OAuth steps. |
 | `health` | string | An operation id (a `safe: true` one) the host calls with that operation's `example_args` to test the connection. |
 | `data_categories` | array | §13a.1. |
@@ -676,7 +676,10 @@ SA-031 (`connection.json`, one folder per connection) currently defines
 - **`type: "local"`**: the connection is an adapter process the host
   starts on one machine (a reader of a local database, a CLI wrapper). It
   has no `base_url`/`auth`. Fields: `command`, `args`, `env_bindings`
-  (values are `{{secret:NAME}}` refs or plain strings), and the same
+  (values are `{{secret:NAME}}` refs, `{{config:FIELD}}` refs to a §14
+  `config` field the owner set, or plain strings; the host fills them in at
+  start, and a config field that reaches the adapter MUST be bound here,
+  since the host passes nothing else of `config` to the process), and the same
   `operations[]` shape as `rest` minus `method`/`path`. Like `mcp`, a
   `local` connection does its own egress and is recorded `mediation:
   "self"`; it MUST declare `network_allowlist` (empty for none) so a
