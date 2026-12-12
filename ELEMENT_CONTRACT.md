@@ -550,8 +550,13 @@ and MUST ALSO:
    mail and messages are at least `pii`.
 2. **Read-only by default.** Every operation that changes anything outside
    the machine (send, create, update, delete, complete) is `safe: false`
-   and is held for approval by the host on every call, whatever the grant.
-   An adapter MUST NOT carry its own bypass.
+   and is held for approval by the host on every call, with one exception:
+   the caller is an Agent whose owner set it to **`active`** (its
+   full-access switch, off by default) *and* granted it this connection
+   (galt ADR 0088). Even then the host still audits the write, and the
+   host's floors still apply (its guard, production data a deployment
+   protects, secret values, another person's data). Only the host decides
+   the exception. An adapter MUST NOT carry its own bypass.
 3. **No secrets in files or chat.** Credentials are named in `config` and
    live in the host vault; the adapter receives them from the host at call
    time. It MUST NOT persist them or log them.
