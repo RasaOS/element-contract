@@ -16,8 +16,8 @@ See [`ELEMENT_CONTRACT.md`](ELEMENT_CONTRACT.md) for the full text.
 **Pinned to a specific version (recommended for production use):**
 
 ```sh
-# v1.5.0 (latest stable):
-curl -O https://raw.githubusercontent.com/RasaOS/element-contract/v1.5.0/ELEMENT_CONTRACT.md
+# v1.6.0 (latest stable):
+curl -O https://raw.githubusercontent.com/RasaOS/element-contract/v1.6.0/ELEMENT_CONTRACT.md
 
 # v1.2.0 (prior — also valid; v1.3 is backwards-compatible):
 curl -O https://raw.githubusercontent.com/RasaOS/element-contract/v1.2.0/ELEMENT_CONTRACT.md
@@ -38,7 +38,7 @@ curl -O https://raw.githubusercontent.com/RasaOS/element-contract/main/bin/pull-
 chmod +x pull-contract
 
 # Use it:
-./pull-contract v1.5.0                       # latest stable to ./ELEMENT_CONTRACT.md
+./pull-contract v1.6.0                       # latest stable to ./ELEMENT_CONTRACT.md
 ./pull-contract v1.2.0 /tmp/contract-v1.2.md # specific version + path
 ./pull-contract                              # latest (main) to ./ELEMENT_CONTRACT.md
 ```
@@ -74,6 +74,7 @@ independently.
 
 | Tag | Released | Summary |
 |---|---|---|
+| `v1.6.0` | 2026-12-11 | Connections: `pack.json#connections[]`, capability registry (§15), SA-031 `connection.json` gains `type: local` + `placement` (§16), §13a trust for adapters reading personal data. Backwards-compatible. |
 | `v1.5.0` | 2026-12-11 | Adds `plugin` as the 9th Element kind (adds to what the agentic loop can do; installs beside any brain; ships executables), trust/review rules for executables (§13), `pack.json` (§14). No 1.4.0 was published. Backwards-compatible. |
 | `v1.3.0` | 2026-05-24 | Adds `tenant` as the 8th Element kind (canon SA-018 absorbed). Eight kinds total: domain, orchestrator, module, core, kernel, frontend, recipe, tenant. Tenants are deployment-level Elements holding the user's working data; mount at `/rasa/app/` per Two-Repo Fusion; declare composition via `requires.elements[]`. Dual-form naming for tenants (`rasa.tenant.*` first-party rare, `<publisher>.tenant.*` customer typical). §8a Pattern 3 renamed pull(Project)→pull(Tenant). Backwards-compatible — v1.2.0 / v1.1.0 / v1.0.0 Elements remain valid. |
 | `v1.2.0` | 2026-05-23 | Reflects 10 absorbed canon v1.2.0 amendments (engines bundle + Element distribution + RasaConsole repositioning). Adds `provides.engines` + `provides.default_engine` optional rasa.json fields; notes install postures (multi-instance Element model), trust model (TOFU + warn-and-confirm), skill router suffix deprecation. Plus in-place install-vs-pull vocabulary lock (§8a + Brand Kit §XI). Backwards-compatible — v1.1.0 + v1.0.0 Elements remain valid. |

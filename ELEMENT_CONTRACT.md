@@ -1,9 +1,35 @@
 # RasaOS Element Contract
 
-**Contract Version:** 1.5.0
+**Contract Version:** 1.6.0
 **Effective:** 2026-12-11
 **Canon Version:** 1.4.0 (IN PROGRESS — see canon CHANGELOG)
 **Status:** Authoritative for every Element repo
+
+## What changed in v1.6.0
+
+Connections: a plugin can give the kernel a live connection to a service.
+Tenant ADR `2026-12-11-connections-are-plugins`; galt ADR 0087.
+
+- **`pack.json#connections[]`** (§14): name, `provides`, `type`
+  `local|mcp|rest`, `placement`, `config` with secret *names*, `setup`,
+  `health`.
+- **Capability registry** (§15): named capabilities (`mail`, `calendar`,
+  `messages`, `contacts`, `reminders`) with versioned operation schemas
+  and a `safe` flag per operation. Plugins are providers.
+- **SA-031 `connection.json`** gains `type: local` and `placement` (§16).
+  SA-031 already defines `rest` and `mcp`; those are unchanged.
+- **§13 trust additions** for adapters that read personal data (§13a).
+
+**Status caveat:** SA-031 is still `triage` in canon (not graduated). §16
+amends its `connection.json` ahead of canon, so where this contract and
+SA-031 differ on a `rest` or `mcp` field, SA-031 wins; §16 is authoritative
+only for `local` and `placement`.
+
+**Follow-ups owed:** schema (`pack.json` connections shape, registry file
+format), validators, and a canon SA-031 update. Conformance checks for
+providers belong to `rasa.plugin.connections`.
+
+Backwards-compatible: nothing in 1.5.0 changes.
 
 ## What changed in v1.5.0
 
@@ -513,6 +539,44 @@ do not. So:
    skill is left out for that host and listed as left out. It is never
    half-loaded (§14 `requires`).
 
+### §13a — Adapters that read personal data (v1.6+)
+
+A connection adapter that reads or writes mail, messages, calendars,
+contacts, reminders or similar personal data is an executable under §13
+and MUST ALSO:
+
+1. **Declare data categories.** `connections[].data_categories[]` uses the
+   SA-031 values (`pii`, `phi`, `financial`, `privileged`, `none`). Personal
+   mail and messages are at least `pii`.
+2. **Read-only by default.** Every operation that changes anything outside
+   the machine (send, create, update, delete, complete) is `safe: false`
+   and is held for approval by the host on every call, with one exception:
+   the caller is an Agent whose owner set it to **`active`** (its
+   full-access switch, off by default) *and* granted it this connection
+   (galt ADR 0088). Even then the host still audits the write, and the
+   host's floors still apply (its guard, production data a deployment
+   protects, secret values, another person's data). Only the host decides
+   the exception. An adapter MUST NOT carry its own bypass.
+3. **No secrets in files or chat.** Credentials are named in `config` and
+   live in the host vault; the adapter receives them from the host at call
+   time. It MUST NOT persist them or log them.
+4. **No egress beyond the declared allowlist.** A `local` adapter that
+   reads a local database declares `network_allowlist: []` and makes no
+   network calls. A `rest` adapter's `network_allowlist` is exact hosts.
+5. **No retention.** Returned content is handed to the host and not cached
+   or copied by the adapter beyond the call, except an index the plugin
+   declares and the owner approves at setup.
+6. **Grant default is the owner.** The host grants a configured connection
+   to the configuring owner's sessions only; widening is explicit and
+   recorded. The plugin cannot widen it.
+7. **Every call is auditable**: capability, operation, caller, provider
+   (`via`), time, and result size, never the content.
+8. **Setup states OS permissions** it needs (for example macOS Full Disk
+   Access) and checks them in `setup`; a missing one fails setup with the
+   name of the permission.
+9. **Review gate.** A change to an adapter that reads personal data needs
+   a second reviewer on its PR before release (§13.4).
+
 ---
 
 ## §14 — `pack.json` (plugins)
@@ -542,6 +606,92 @@ Build targets:
 A skill whose `requires` the target host cannot meet is omitted from that
 target's output and listed as omitted. Hosts pin a plugin version and
 gate pin bumps on the plugin's conformance checks run against that host.
+
+### `connections[]` (v1.6+)
+
+A plugin that gives the host a live connection lists one entry per
+connection in `pack.json#connections[]`:
+
+| Field | Type | Notes |
+|---|---|---|
+| `name` | string | `^[a-z0-9-]+$`. Unique per host. |
+| `provides` | array | `{capability, version, operations[]}` entries: which capability (§15) at which schema version, and the subset of operations implemented. A provider MUST implement every operation it lists exactly to the schema. |
+| `type` | enum | `local` (an adapter process on one machine), `mcp` (an MCP server), `rest` (SA-031 `connection.json` operations). |
+| `placement` | object | Where the provider can run: `os` (e.g. `darwin`), and `data_on_node: true` when the data lives on one specific machine the owner names at setup. Absent means any node. |
+| `config` | object | `fields[]`: `{name, label, required, secret}`. A field with `secret: true` holds a vault secret **name**, never a value. |
+| `setup` | array | Ordered checks and prompts run by `rasa conn setup`: OS permission checks, secret entry via the vault CLI (no echo), OAuth steps. |
+| `health` | string | An operation id (a `safe: true` one) the host calls with that operation's `example_args` to test the connection. |
+| `data_categories` | array | §13a.1. |
+
+The requirement that the plugin lists `rasa.plugin.connections` in
+`requires.elements[]` (the common layer that holds the registry copy and
+verbs) is carried by that plugin, not by this contract.
+
+---
+
+## §15 — Capability registry (v1.6+)
+
+A **capability** is a named set of operations with a fixed schema. Plugins
+are **providers** of capabilities. Skills and agents call a capability,
+never a provider; the host picks a provider (an explicit `via`, else its
+preference order, else fallback to the next configured provider when one is
+down) and every result names the provider that answered.
+
+The registry lives in `RasaOS/plugin-connections` under
+`capabilities/<name>/<version>/` and is canon for these names:
+
+| Capability | Operations (`*` = `safe: false`) |
+|---|---|
+| `mail` | `search`, `read`, `thread`, `mailboxes`, `draft`*, `send`* |
+| `calendar` | `range`, `event`, `calendars`, `create`*, `update`*, `delete`* |
+| `messages` | `threads`, `read`, `search`, `send`* |
+| `contacts` | `lookup`, `card` |
+| `reminders` | `lists`, `items`, `create`*, `complete`* |
+
+Rules:
+
+1. **One schema file per operation**, in the SA-031 operation shape: `id`
+   (`^[a-z0-9-]+$`), verb-first `summary` ≤100 chars, `description`, ONE
+   flat JSON-Schema `params`, a result schema, `safe` (omitted means
+   `false`), `example_args`.
+2. **`safe` is part of the schema and cannot be overridden by a provider.**
+   A provider cannot mark a registry `safe: false` operation as safe.
+3. **Versioning.** A capability version is `MAJOR.MINOR`. Adding an
+   optional param, a result field or an operation is minor. Removing or
+   renaming anything, changing a type, or making a param required is
+   major. A provider declares the version it implements; the host routes
+   only among providers on a compatible major.
+4. **Adding a capability or operation** is a registry release, reviewed in
+   `plugin-connections`; this contract fixes only the initial five names.
+5. **Results carry `via`** (provider name) and never silently merge
+   results from two providers.
+
+---
+
+## §16 — SA-031 `connection.json` additions (v1.6+)
+
+SA-031 (`connection.json`, one folder per connection) currently defines
+`type: "rest" | "mcp"`. This contract adds, for plugin connections:
+
+- **`type: "local"`**: the connection is an adapter process the host
+  starts on one machine (a reader of a local database, a CLI wrapper). It
+  has no `base_url`/`auth`. Fields: `command`, `args`, `env_bindings`
+  (values are `{{secret:NAME}}` refs or plain strings), and the same
+  `operations[]` shape as `rest` minus `method`/`path`. Like `mcp`, a
+  `local` connection does its own egress and is recorded `mediation:
+  "self"`; it MUST declare `network_allowlist` (empty for none) so a
+  future container filter can enforce it.
+- **`placement`** (any type): `{os, node?, data_on_node}` as in §14. The
+  host routes the call to a node that satisfies it. A connection whose
+  placement no live node satisfies is `status: unavailable` with the
+  reason, never silently dropped.
+- `data_categories` (already in SA-031) is REQUIRED for any connection
+  that reads personal data, and MUST NOT be `none` for one.
+
+Everything else in SA-031 (`rest`, `mcp`, naming, safe flags, limits,
+audit) is unchanged. A plugin's `pack.json#connections[]` entry and the
+`connection.json` it references MUST agree on `name`, `type`,
+`placement` and `data_categories`.
 
 ---
 
