@@ -691,6 +691,15 @@ SA-031 (`connection.json`, one folder per connection) currently defines
 - `data_categories` (already in SA-031) is REQUIRED for any connection
   that reads personal data, and MUST NOT be `none` for one.
 
+In a plugin connection's `connection.json`, each entry of `operations[]`
+that implements a registry operation names its **`capability`** and the
+operation's bare **`id`** (`{"capability":"mail","id":"read"}`), since
+`mail.read` and `messages.read` share an id. An entry with no `capability`
+is a **provider extra** (a health probe, for instance). It MUST be
+`safe: true`, and the host never offers it as a capability verb.
+`pack.json#connections[].health` is either `capability.op` of a provided
+read operation or the id of an extra.
+
 Everything else in SA-031 (`rest`, `mcp`, naming, safe flags, limits,
 audit) is unchanged. A plugin's `pack.json#connections[]` entry and the
 `connection.json` it references MUST agree on `name`, `type`,
